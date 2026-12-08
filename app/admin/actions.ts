@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { AUTH_DISABLED } from "@/lib/auth-flags";
 import type { DishTag, PriceKind } from "@/lib/types";
 
 export interface ActionResult {
@@ -12,6 +13,7 @@ export interface ActionResult {
 
 async function requireClient() {
   const supabase = await createSupabaseServerClient();
+  if (AUTH_DISABLED) return supabase;
   const {
     data: { user },
   } = await supabase.auth.getUser();
