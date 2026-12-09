@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { AUTH_DISABLED } from "@/lib/auth-flags";
+import { RESTAURANT_ID } from "@/lib/restaurant";
 import type { DishTag, PriceKind } from "@/lib/types";
 
 export interface ActionResult {
@@ -48,7 +49,12 @@ async function uniqueSlug(
   let n = 1;
   // Try a handful of suffixes; collisions are rare.
   while (true) {
-    const { data } = await supabase.from(table).select("id").eq("slug", slug).maybeSingle();
+    const { data } = await supabase
+      .from(table)
+      .select("id")
+      .eq("restaurant_id", RESTAURANT_ID)
+      .eq("slug", slug)
+      .maybeSingle();
     if (!data) return slug;
     n += 1;
     slug = `${base}-${n}`;
@@ -87,6 +93,7 @@ export async function saveDish(input: DishInput): Promise<ActionResult> {
     if (!input.category_id) return { ok: false, error: "Elegí una categoría." };
 
     const payload = {
+      restaurant_id: RESTAURANT_ID,
       category_id: input.category_id,
       name_es,
       name_en: input.name_en.trim() || name_es,
@@ -105,7 +112,11 @@ export async function saveDish(input: DishInput): Promise<ActionResult> {
     };
 
     if (input.id) {
-      const { error } = await supabase.from("dishes").update(payload).eq("id", input.id);
+      const { error } = await supabase
+        .from("dishes")
+        .update(payload)
+        .eq("id", input.id)
+        .eq("restaurant_id", RESTAURANT_ID);
       if (error) return { ok: false, error: error.message };
       revalidateAll();
       return { ok: true, id: input.id };
@@ -116,6 +127,7 @@ export async function saveDish(input: DishInput): Promise<ActionResult> {
     const { data: last } = await supabase
       .from("dishes")
       .select("sort_order")
+      .eq("restaurant_id", RESTAURANT_ID)
       .eq("category_id", input.category_id)
       .order("sort_order", { ascending: false })
       .limit(1)
@@ -138,7 +150,11 @@ export async function saveDish(input: DishInput): Promise<ActionResult> {
 export async function setDishAvailable(id: string, value: boolean): Promise<ActionResult> {
   try {
     const supabase = await requireClient();
-    const { error } = await supabase.from("dishes").update({ is_available: value }).eq("id", id);
+    const { error } = await supabase
+      .from("dishes")
+      .update({ is_available: value })
+      .eq("id", id)
+      .eq("restaurant_id", RESTAURANT_ID);
     if (error) return { ok: false, error: error.message };
     revalidateAll();
     return { ok: true };
@@ -150,7 +166,11 @@ export async function setDishAvailable(id: string, value: boolean): Promise<Acti
 export async function setDishVisible(id: string, value: boolean): Promise<ActionResult> {
   try {
     const supabase = await requireClient();
-    const { error } = await supabase.from("dishes").update({ is_visible: value }).eq("id", id);
+    const { error } = await supabase
+      .from("dishes")
+      .update({ is_visible: value })
+      .eq("id", id)
+      .eq("restaurant_id", RESTAURANT_ID);
     if (error) return { ok: false, error: error.message };
     revalidateAll();
     return { ok: true };
@@ -162,7 +182,11 @@ export async function setDishVisible(id: string, value: boolean): Promise<Action
 export async function deleteDish(id: string): Promise<ActionResult> {
   try {
     const supabase = await requireClient();
-    const { error } = await supabase.from("dishes").delete().eq("id", id);
+    const { error } = await supabase
+      .from("dishes")
+      .delete()
+      .eq("id", id)
+      .eq("restaurant_id", RESTAURANT_ID);
     if (error) return { ok: false, error: error.message };
     revalidateAll();
     return { ok: true };
@@ -177,6 +201,7 @@ export async function moveDish(id: string, dir: "up" | "down"): Promise<ActionRe
     const { data: dish } = await supabase
       .from("dishes")
       .select("id, category_id, sort_order")
+      .eq("restaurant_id", RESTAURANT_ID)
       .eq("id", id)
       .single();
     if (!dish) return { ok: false, error: "Plato no encontrado." };
@@ -184,6 +209,7 @@ export async function moveDish(id: string, dir: "up" | "down"): Promise<ActionRe
     const query = supabase
       .from("dishes")
       .select("id, sort_order")
+      .eq("restaurant_id", RESTAURANT_ID)
       .eq("category_id", dish.category_id);
     const { data: neighbour } = await (dir === "up"
       ? query.lt("sort_order", dish.sort_order).order("sort_order", { ascending: false })
@@ -193,8 +219,16 @@ export async function moveDish(id: string, dir: "up" | "down"): Promise<ActionRe
       .maybeSingle();
     if (!neighbour) return { ok: true }; // already at edge
 
-    await supabase.from("dishes").update({ sort_order: neighbour.sort_order }).eq("id", dish.id);
-    await supabase.from("dishes").update({ sort_order: dish.sort_order }).eq("id", neighbour.id);
+    await supabase
+      .from("dishes")
+      .update({ sort_order: neighbour.sort_order })
+      .eq("id", dish.id)
+      .eq("restaurant_id", RESTAURANT_ID);
+    await supabase
+      .from("dishes")
+      .update({ sort_order: dish.sort_order })
+      .eq("id", neighbour.id)
+      .eq("restaurant_id", RESTAURANT_ID);
     revalidateAll();
     return { ok: true };
   } catch (e) {
@@ -219,6 +253,7 @@ export async function addCategory(input: {
     const { data: last } = await supabase
       .from("categories")
       .select("sort_order")
+      .eq("restaurant_id", RESTAURANT_ID)
       .order("sort_order", { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -226,6 +261,7 @@ export async function addCategory(input: {
     const { data, error } = await supabase
       .from("categories")
       .insert({
+        restaurant_id: RESTAURANT_ID,
         slug,
         name_es,
         name_en: input.name_en.trim() || name_es,
@@ -259,7 +295,8 @@ export async function renameCategory(input: {
         name_en: input.name_en.trim() || name_es,
         name_pt: input.name_pt.trim() || name_es,
       })
-      .eq("id", input.id);
+      .eq("id", input.id)
+      .eq("restaurant_id", RESTAURANT_ID);
     if (error) return { ok: false, error: error.message };
     revalidateAll();
     return { ok: true };
@@ -271,7 +308,11 @@ export async function renameCategory(input: {
 export async function setCategoryVisible(id: string, value: boolean): Promise<ActionResult> {
   try {
     const supabase = await requireClient();
-    const { error } = await supabase.from("categories").update({ is_visible: value }).eq("id", id);
+    const { error } = await supabase
+      .from("categories")
+      .update({ is_visible: value })
+      .eq("id", id)
+      .eq("restaurant_id", RESTAURANT_ID);
     if (error) return { ok: false, error: error.message };
     revalidateAll();
     return { ok: true };
@@ -286,10 +327,14 @@ export async function moveCategory(id: string, dir: "up" | "down"): Promise<Acti
     const { data: cat } = await supabase
       .from("categories")
       .select("id, sort_order")
+      .eq("restaurant_id", RESTAURANT_ID)
       .eq("id", id)
       .single();
     if (!cat) return { ok: false, error: "Categoría no encontrada." };
-    const query = supabase.from("categories").select("id, sort_order");
+    const query = supabase
+      .from("categories")
+      .select("id, sort_order")
+      .eq("restaurant_id", RESTAURANT_ID);
     const { data: neighbour } = await (dir === "up"
       ? query.lt("sort_order", cat.sort_order).order("sort_order", { ascending: false })
       : query.gt("sort_order", cat.sort_order).order("sort_order", { ascending: true })
@@ -297,8 +342,16 @@ export async function moveCategory(id: string, dir: "up" | "down"): Promise<Acti
       .limit(1)
       .maybeSingle();
     if (!neighbour) return { ok: true };
-    await supabase.from("categories").update({ sort_order: neighbour.sort_order }).eq("id", cat.id);
-    await supabase.from("categories").update({ sort_order: cat.sort_order }).eq("id", neighbour.id);
+    await supabase
+      .from("categories")
+      .update({ sort_order: neighbour.sort_order })
+      .eq("id", cat.id)
+      .eq("restaurant_id", RESTAURANT_ID);
+    await supabase
+      .from("categories")
+      .update({ sort_order: cat.sort_order })
+      .eq("id", neighbour.id)
+      .eq("restaurant_id", RESTAURANT_ID);
     revalidateAll();
     return { ok: true };
   } catch (e) {
@@ -312,6 +365,7 @@ export async function deleteCategory(id: string): Promise<ActionResult> {
     const { count } = await supabase
       .from("dishes")
       .select("id", { count: "exact", head: true })
+      .eq("restaurant_id", RESTAURANT_ID)
       .eq("category_id", id);
     if ((count ?? 0) > 0) {
       return {
@@ -319,7 +373,11 @@ export async function deleteCategory(id: string): Promise<ActionResult> {
         error: "La categoría tiene platos. Movélos o eliminálos primero.",
       };
     }
-    const { error } = await supabase.from("categories").delete().eq("id", id);
+    const { error } = await supabase
+      .from("categories")
+      .delete()
+      .eq("id", id)
+      .eq("restaurant_id", RESTAURANT_ID);
     if (error) return { ok: false, error: error.message };
     revalidateAll();
     return { ok: true };

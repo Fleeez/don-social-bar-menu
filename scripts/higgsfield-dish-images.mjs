@@ -3,15 +3,24 @@
 // liviano con sharp y sube a Supabase (bucket dish-photos) seteando photo_url.
 //
 // Requiere estar logueado en el CLI (hf auth login).
-// Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, HF_BIN, REF_IMAGE, [PROVO_FILE]
+// Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, NEXT_PUBLIC_RESTAURANT_ID, HF_BIN, REF_IMAGE, [PROVO_FILE]
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { createClient } from "@supabase/supabase-js";
 import sharp from "sharp";
 
-const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, HF_BIN, REF_IMAGE, PROVO_FILE } = process.env;
-if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !HF_BIN || !REF_IMAGE) {
-  console.error("Faltan env: SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY / HF_BIN / REF_IMAGE");
+const {
+  SUPABASE_URL,
+  SUPABASE_SERVICE_ROLE_KEY,
+  NEXT_PUBLIC_RESTAURANT_ID: RESTAURANT_ID,
+  HF_BIN,
+  REF_IMAGE,
+  PROVO_FILE,
+} = process.env;
+if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !RESTAURANT_ID || !HF_BIN || !REF_IMAGE) {
+  console.error(
+    "Faltan env: SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY / NEXT_PUBLIC_RESTAURANT_ID / HF_BIN / REF_IMAGE"
+  );
   process.exit(1);
 }
 
@@ -74,13 +83,17 @@ for (const job of JOBS) {
       raw = Buffer.from(await res.arrayBuffer());
     }
     const jpg = await toThumbJpeg(raw);
-    const dest = `${job.slug}.jpg`;
+    const dest = `${RESTAURANT_ID}/${job.slug}.jpg`;
     const { error: upErr } = await supabase.storage
       .from("dish-photos")
       .upload(dest, jpg, { contentType: "image/jpeg", upsert: true });
     if (upErr) throw upErr;
     const { data: pub } = supabase.storage.from("dish-photos").getPublicUrl(dest);
-    const { error: updErr } = await supabase.from("dishes").update({ photo_url: pub.publicUrl }).eq("slug", job.slug);
+    const { error: updErr } = await supabase
+      .from("dishes")
+      .update({ photo_url: pub.publicUrl })
+      .eq("slug", job.slug)
+      .eq("restaurant_id", RESTAURANT_ID);
     if (updErr) throw updErr;
     ok++;
     console.log(`ok   ${job.slug}  (${(jpg.length / 1024).toFixed(0)} KB)`);

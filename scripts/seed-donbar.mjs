@@ -6,9 +6,12 @@ import path from "node:path";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const RESTAURANT_ID = process.env.NEXT_PUBLIC_RESTAURANT_ID;
 
-if (!url || !key) {
-  console.error("Faltan variables de entorno NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY en .env.local");
+if (!url || !key || !RESTAURANT_ID) {
+  console.error(
+    "Faltan variables de entorno NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY / NEXT_PUBLIC_RESTAURANT_ID en .env.local"
+  );
   process.exit(1);
 }
 
@@ -1012,10 +1015,16 @@ async function seed() {
   try {
     // 1. Borrar platos y categorías antiguas
     console.log("Limpiando base de datos...");
-    const { error: err1 } = await supabase.from("dishes").delete().neq("id", "00000000-0000-0000-0000-000000000000");
+    const { error: err1 } = await supabase
+      .from("dishes")
+      .delete()
+      .eq("restaurant_id", RESTAURANT_ID);
     if (err1) throw new Error("Error borrando platos: " + err1.message);
 
-    const { error: err2 } = await supabase.from("categories").delete().neq("id", "00000000-0000-0000-0000-000000000000");
+    const { error: err2 } = await supabase
+      .from("categories")
+      .delete()
+      .eq("restaurant_id", RESTAURANT_ID);
     if (err2) throw new Error("Error borrando categorías: " + err2.message);
 
     console.log("Estructura antigua eliminada con éxito.");
@@ -1027,6 +1036,7 @@ async function seed() {
       const { data, error } = await supabase
         .from("categories")
         .insert({
+          restaurant_id: RESTAURANT_ID,
           slug: cat.slug,
           name_es: cat.name_es,
           name_en: cat.name_en,
@@ -1056,6 +1066,7 @@ async function seed() {
 
       console.log(`Insertando plato [${index + 1}/${dishes.length}]: ${dish.name_es}...`);
       const { error } = await supabase.from("dishes").insert({
+        restaurant_id: RESTAURANT_ID,
         category_id: categoryId,
         slug: dish.slug,
         name_es: dish.name_es,

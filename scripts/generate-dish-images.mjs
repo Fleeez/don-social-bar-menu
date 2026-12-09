@@ -3,6 +3,7 @@
 //
 // Uso (PowerShell):
 //   $env:GEMINI_API_KEY="..."; $env:SUPABASE_URL="..."; $env:SUPABASE_SERVICE_ROLE_KEY="..."
+//   $env:NEXT_PUBLIC_RESTAURANT_ID="11111111-1111-4111-8111-111111111111"
 //   node scripts/generate-dish-images.mjs            # todos los platos sin foto
 //   node scripts/generate-dish-images.mjs --limit=1  # de a uno (prueba)
 //   node scripts/generate-dish-images.mjs --only=glotona
@@ -12,10 +13,13 @@ import { createClient } from "@supabase/supabase-js";
 const API_KEY = process.env.GEMINI_API_KEY;
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const RESTAURANT_ID = process.env.NEXT_PUBLIC_RESTAURANT_ID;
 const MODEL = process.env.MODEL || "gemini-2.5-flash-image";
 
-if (!API_KEY || !SUPABASE_URL || !SERVICE_KEY) {
-  console.error("Faltan GEMINI_API_KEY / SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY");
+if (!API_KEY || !SUPABASE_URL || !SERVICE_KEY || !RESTAURANT_ID) {
+  console.error(
+    "Faltan GEMINI_API_KEY / SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY / NEXT_PUBLIC_RESTAURANT_ID"
+  );
   process.exit(1);
 }
 
@@ -83,7 +87,11 @@ async function generateImage(refs, prompt) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function main() {
-  let query = supabase.from("dishes").select("id, slug, name_es, desc_es, photo_url").order("sort_order");
+  let query = supabase
+    .from("dishes")
+    .select("id, slug, name_es, desc_es, photo_url")
+    .eq("restaurant_id", RESTAURANT_ID)
+    .order("sort_order");
   const { data: dishes, error } = await query;
   if (error) throw error;
 
@@ -102,7 +110,7 @@ async function main() {
   for (const d of targets) {
     try {
       const img = await generateImage(refs, buildPrompt(d));
-      const path = `${d.slug}.jpg`;
+      const path = `${RESTAURANT_ID}/${d.slug}.jpg`;
       const { error: upErr } = await supabase.storage
         .from("dish-photos")
         .upload(path, img, { contentType: "image/jpeg", upsert: true });
@@ -111,7 +119,8 @@ async function main() {
       const { error: updErr } = await supabase
         .from("dishes")
         .update({ photo_url: pub.publicUrl })
-        .eq("id", d.id);
+        .eq("id", d.id)
+        .eq("restaurant_id", RESTAURANT_ID);
       if (updErr) throw updErr;
       ok++;
       console.log(`ok   ${d.slug}  (${(img.length / 1024).toFixed(0)} KB)`);
